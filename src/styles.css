@@ -1,0 +1,965 @@
+/* The DOM chrome around the canvas. The table is dark wine and gold, like the felt in the
+   picture; the scoreboard is ivory paper, like the score cards players keep at a real table. */
+:root {
+  --ink: #12060a;
+  --wine: #2a0a12;
+  --felt: #5a0c1c;
+  --gold: #d8b56a;
+  --ivory: #f3ecdc;
+  --ivory-dim: rgba(243, 236, 220, 0.66);
+  --player: #3d8bff;
+  --banker: #ff4d4d;
+  --tie: #3ecf73;
+  /* the same three on paper, where they need to be darker to read */
+  --paper: #f3ecdc;
+  --paper-line: rgba(74, 34, 26, 0.2);
+  --paper-ink: #2c1a14;
+  --paper-player: #1b55c9;
+  --paper-banker: #c4102b;
+  --paper-tie: #1c8a4a;
+  --display: 'Unbounded', system-ui, sans-serif;
+  --ui: 'Hanken Grotesk', system-ui, sans-serif;
+  --gap: 10px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--ink);
+  color: var(--ivory);
+  font: 500 15px/1.4 var(--ui);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- page layout ---------- */
+.app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 'top top' auto 'table roads' minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 372px);
+  gap: var(--gap);
+  padding: 0 max(var(--gap), env(safe-area-inset-right)) max(var(--gap), env(safe-area-inset-bottom))
+    max(var(--gap), env(safe-area-inset-left));
+  background: radial-gradient(120% 80% at 30% 0%, var(--wine), var(--ink) 70%);
+}
+.topbar {
+  grid-area: top;
+}
+.table {
+  grid-area: table;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.roads {
+  grid-area: roads;
+}
+
+/* ---------- top bar ---------- */
+.topbar {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--felt);
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+  color: var(--gold);
+  font: 800 13px/1 var(--display);
+}
+.brand-name {
+  font: 700 15px/1 var(--display);
+  letter-spacing: 0.01em;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ivory-dim);
+  font-size: 13px;
+}
+.link::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tie);
+}
+.link-connecting::before,
+.link-offline::before {
+  background: var(--gold);
+  animation: blink 0.9s ease-in-out infinite alternate;
+}
+@keyframes blink {
+  to {
+    opacity: 0.25;
+  }
+}
+.topbar-buttons {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+.icon-btn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(216, 181, 106, 0.28);
+  border-radius: 10px;
+  background: rgba(18, 6, 10, 0.5);
+}
+.icon-btn:hover {
+  border-color: var(--gold);
+}
+.icon-btn.text {
+  font: 700 12px/1 var(--display);
+}
+
+/* ---------- the feed: the canvas and what lies over it ---------- */
+.feed {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 190px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px rgba(216, 181, 106, 0.22);
+}
+.feed-canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.feed-canvas canvas {
+  display: block;
+}
+.status {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(18, 6, 10, 0.78);
+  box-shadow: inset 3px 0 0 var(--gold);
+  pointer-events: none;
+}
+.status-text {
+  font: 700 14px/1.2 var(--display);
+}
+.status-money {
+  color: var(--ivory-dim);
+  font-size: 14px;
+}
+.status-seconds {
+  min-width: 1.4em;
+  font: 800 18px/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--gold);
+}
+.status-bar {
+  flex-basis: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(243, 236, 220, 0.16);
+  overflow: hidden;
+}
+.status-bar i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transform-origin: left;
+  transition: transform 0.1s linear;
+}
+.status-urgent .status-seconds,
+.status-urgent .status-text {
+  color: #ffb199;
+}
+.status-urgent .status-bar i {
+  background: #ff7a5c;
+}
+.status-player {
+  box-shadow: inset 3px 0 0 var(--player);
+}
+.status-banker {
+  box-shadow: inset 3px 0 0 var(--banker);
+}
+.status-tie {
+  box-shadow: inset 3px 0 0 var(--tie);
+}
+.status-player .status-text {
+  color: #9cc4ff;
+}
+.status-banker .status-text {
+  color: #ff9c9c;
+}
+.status-tie .status-text {
+  color: #8fe8b0;
+}
+.fps {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(18, 6, 10, 0.78);
+  font: 700 12px/1 var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+.notice {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--ivory);
+  color: var(--paper-ink);
+  font-weight: 700;
+  font-size: 14px;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- betting spots: printed on felt ---------- */
+.spots {
+  display: grid;
+  grid-template-columns: 0.82fr 1.3fr 1fr 1.3fr 0.82fr;
+  gap: 6px;
+}
+.spot {
+  position: relative;
+  min-height: 84px;
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 1.5px solid rgba(216, 181, 106, 0.55);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #6a0d20, #4a0916);
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    opacity 0.2s;
+}
+.spot:hover:enabled {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #7c1027, #560a1a);
+}
+.spot:active:enabled {
+  transform: translateY(1px);
+}
+.spot:disabled {
+  opacity: 0.6;
+}
+.spot-name {
+  font: 800 15px/1.1 var(--display);
+  text-align: center;
+}
+.spot-odds {
+  color: var(--ivory-dim);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.spot-player .spot-name,
+.spot-playerPair .spot-name {
+  color: #8fbcff;
+}
+.spot-banker .spot-name,
+.spot-bankerPair .spot-name {
+  color: #ff8f8f;
+}
+.spot-tie .spot-name {
+  color: #86e3a9;
+}
+.spot-playerPair .spot-name,
+.spot-bankerPair .spot-name {
+  font-size: 11.5px;
+}
+.spot .chip {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+}
+.spot-won,
+.spot-won:disabled {
+  opacity: 1;
+  border-color: var(--gold);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 0 22px rgba(216, 181, 106, 0.45);
+}
+.spot-push:disabled {
+  opacity: 0.85;
+}
+.spot-lost:disabled {
+  opacity: 0.38;
+}
+
+/* ---------- chips ---------- */
+.chip {
+  --chip: #e9e2d0;
+  --chip-ink: #2c1a14;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--chip) 0 52%, transparent 53%), repeating-conic-gradient(#fbf9f3 0 15deg, var(--chip) 15deg 45deg);
+  box-shadow:
+    inset 0 0 0 2px rgba(0, 0, 0, 0.22),
+    0 3px 6px rgba(0, 0, 0, 0.45);
+  color: var(--chip-ink);
+}
+.chip b {
+  font: 800 12px/1 var(--display);
+  letter-spacing: -0.02em;
+}
+.chip-small {
+  width: 34px;
+  height: 34px;
+}
+.chip-small b {
+  font-size: 9.5px;
+}
+.chip-5 {
+  --chip: #c4102b;
+  --chip-ink: #fff;
+}
+.chip-25 {
+  --chip: #17824a;
+  --chip-ink: #fff;
+}
+.chip-100 {
+  --chip: #1d1d24;
+  --chip-ink: #f3ecdc;
+}
+.chip-500 {
+  --chip: #5b2a9d;
+  --chip-ink: #fff;
+}
+
+/* ---------- desk: wallet, chips, actions ---------- */
+.desk {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(18, 6, 10, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(216, 181, 106, 0.16);
+}
+.wallet {
+  margin: 0;
+  display: flex;
+  gap: 20px;
+}
+.wallet dt {
+  color: var(--ivory-dim);
+  font-size: 12px;
+}
+.wallet dd {
+  margin: 0;
+  font: 700 16px/1.2 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.wallet-win dd {
+  color: var(--gold);
+}
+.tray {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.tray-chips {
+  display: flex;
+  gap: 6px;
+}
+.chip-btn {
+  padding: 3px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transition: transform 0.12s;
+}
+.chip-btn.is-selected {
+  transform: translateY(-6px);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.tray-actions {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 6px;
+}
+.tray-actions button,
+.broke button,
+.info-close {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid rgba(216, 181, 106, 0.4);
+  border-radius: 9px;
+  background: rgba(90, 12, 28, 0.55);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.tray-actions button:hover:enabled,
+.broke button:hover,
+.info-close:hover {
+  border-color: var(--gold);
+}
+.tray-actions button:disabled {
+  opacity: 0.4;
+}
+.session {
+  display: flex;
+  gap: 18px;
+  justify-content: center;
+  color: var(--ivory-dim);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.session b {
+  color: var(--ivory);
+}
+.session .is-down {
+  color: #ff9c9c;
+}
+.broke {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--ivory);
+  color: var(--paper-ink);
+  font-weight: 700;
+}
+.broke button {
+  background: var(--felt);
+  color: var(--ivory);
+}
+
+/* ---------- scoreboard: an ivory score card ---------- */
+.roads {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--paper-ink);
+}
+.roads-head h2 {
+  margin: 0 0 8px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font: 800 16px/1 var(--display);
+}
+.roads-count {
+  font: 500 13px/1 var(--ui);
+  color: rgba(44, 26, 20, 0.66);
+}
+.roads-stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.roads-stats div {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(74, 34, 26, 0.07);
+}
+.roads-stats dt {
+  font-size: 12px;
+  color: rgba(44, 26, 20, 0.7);
+}
+.roads-stats dd {
+  margin: 0;
+  font: 700 17px/1.15 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.stat-banker dd {
+  color: var(--paper-banker);
+}
+.stat-player dd {
+  color: var(--paper-player);
+}
+.stat-tie dd {
+  color: var(--paper-tie);
+}
+.roads-sheet {
+  display: grid;
+  grid-template: 'bead bead' auto 'big big' auto 'eye eye' auto 'small roach' auto / 1fr 1fr;
+  gap: 5px;
+}
+.road-bead {
+  grid-area: bead;
+}
+.road-big {
+  grid-area: big;
+}
+.road-eye {
+  grid-area: eye;
+}
+.road-small {
+  grid-area: small;
+}
+.road-roach {
+  grid-area: roach;
+}
+.road {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--paper-line);
+  border-radius: 3px;
+  background: #fbf8f0;
+}
+.road-grid line {
+  stroke: var(--paper-line);
+  stroke-width: 0.03;
+}
+.mark-banker-fill {
+  fill: var(--paper-banker);
+}
+.mark-player-fill {
+  fill: var(--paper-player);
+}
+.mark-tie-fill {
+  fill: var(--paper-tie);
+}
+.dot {
+  stroke: #fbf8f0;
+  stroke-width: 0.05;
+}
+.bead-letter {
+  fill: #fff;
+  font: 800 0.46px var(--display);
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+.mark-banker-ring,
+.mark-player-ring {
+  fill: none;
+  stroke-width: 0.15;
+}
+.mark-banker-ring {
+  stroke: var(--paper-banker);
+}
+.mark-player-ring {
+  stroke: var(--paper-player);
+}
+.mark-tie-slash {
+  stroke: var(--paper-tie);
+  stroke-width: 0.13;
+  stroke-linecap: round;
+}
+.tie-count {
+  fill: var(--paper-tie);
+  font: 800 0.4px var(--display);
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+.derived-ring {
+  fill: none;
+  stroke-width: 0.17;
+}
+.derived-slash {
+  stroke-width: 0.19;
+  stroke-linecap: round;
+}
+.derived-red.derived-ring,
+.derived-red.derived-slash {
+  stroke: var(--paper-banker);
+}
+.derived-blue.derived-ring,
+.derived-blue.derived-slash {
+  stroke: var(--paper-player);
+}
+.derived-red.derived-fill {
+  fill: var(--paper-banker);
+}
+.derived-blue.derived-fill {
+  fill: var(--paper-player);
+}
+.roads-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: rgba(44, 26, 20, 0.7);
+}
+.roads-foot {
+  flex-wrap: wrap;
+}
+.roads-legend {
+  margin: 0 0 0 auto;
+  padding: 0;
+  display: flex;
+  gap: 10px;
+  list-style: none;
+  font-size: 12.5px;
+}
+.roads-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.roads-legend li::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.legend-banker::before {
+  background: var(--paper-banker);
+}
+.legend-player::before {
+  background: var(--paper-player);
+}
+.legend-tie::before {
+  background: var(--paper-tie);
+}
+.prediction {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 8px;
+  background: rgba(74, 34, 26, 0.07);
+}
+.prediction svg {
+  width: 60px;
+  height: 20px;
+}
+.prediction-side {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font: 800 10px/1 var(--display);
+}
+.prediction-banker .prediction-side {
+  background: var(--paper-banker);
+}
+.prediction-player .prediction-side {
+  background: var(--paper-player);
+}
+.prediction-none {
+  fill: rgba(44, 26, 20, 0.35);
+}
+
+/* The phone scoreboard: one line of totals, the bead plate beside the other four roads.
+   Chosen by the `compact` prop, not by a media query, so it can be shown at any width. */
+.roads-compact {
+  padding: 6px 8px;
+  gap: 5px;
+  overflow: visible;
+}
+.roads-compact .roads-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.roads-compact .roads-head h2 {
+  margin: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.roads-compact .roads-count {
+  font-size: 12px;
+}
+.roads-compact .roads-stats {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+}
+.roads-compact .roads-stats div {
+  padding: 0;
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+  background: none;
+}
+.roads-compact .roads-stats dt {
+  font-size: 11px;
+}
+.roads-compact .roads-stats dd {
+  font-size: 12px;
+}
+.roads-compact .roads-sheet {
+  grid-template: 'bead big big big' auto 'bead eye small roach' auto / 9fr 8fr 8fr 8fr;
+  gap: 3px;
+  align-items: start;
+}
+.roads-compact .roads-foot {
+  display: none;
+}
+
+/* ---------- rules dialog ---------- */
+.info {
+  width: min(680px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid rgba(216, 181, 106, 0.4);
+  border-radius: 16px;
+  background: #1c080d;
+  color: var(--ivory);
+  user-select: text;
+}
+.info::backdrop {
+  background: rgba(8, 2, 4, 0.72);
+}
+.info-body {
+  padding: 22px 24px;
+  max-width: 68ch;
+}
+.info h2 {
+  margin: 0 0 10px;
+  font: 800 20px/1.2 var(--display);
+}
+.info h3 {
+  margin: 20px 0 6px;
+  font: 700 14px/1.2 var(--display);
+  color: var(--gold);
+}
+.info p {
+  margin: 0 0 10px;
+}
+.info table {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.info th,
+.info td {
+  padding: 7px 8px;
+  border-bottom: 1px solid rgba(243, 236, 220, 0.12);
+  text-align: right;
+}
+.info th:first-child {
+  text-align: left;
+}
+.info thead th {
+  color: var(--ivory-dim);
+  font-weight: 500;
+  font-size: 13px;
+}
+.info-small {
+  color: var(--ivory-dim);
+  font-size: 13.5px;
+}
+.info-list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.info-list li {
+  margin-bottom: 6px;
+}
+.info-list b {
+  margin-right: 6px;
+  color: var(--ivory);
+}
+.info kbd {
+  padding: 1px 6px;
+  border: 1px solid rgba(243, 236, 220, 0.3);
+  border-radius: 5px;
+  font: 700 12px/1.4 var(--ui);
+}
+.info-close {
+  margin-top: 8px;
+}
+
+/* ---------- narrow screens: the scoreboard goes under the table ---------- */
+@media (max-width: 899px) {
+  :root {
+    --gap: 6px;
+  }
+  .topbar {
+    height: 44px;
+    gap: 10px;
+  }
+  .brand-name {
+    font-size: 13px;
+  }
+  .icon-btn {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 8px;
+  }
+  /* One column: feed, scoreboard, spots, chips. The betting controls stay under the thumb. */
+  .app {
+    grid-template: 'top' auto 'feed' minmax(0, 1fr) 'roads' auto 'spots' auto 'desk' auto / minmax(0, 1fr);
+  }
+  .table {
+    display: contents;
+  }
+  .feed {
+    grid-area: feed;
+  }
+  .spots {
+    grid-area: spots;
+  }
+  .desk {
+    grid-area: desk;
+  }
+  .brand-name,
+  .link {
+    white-space: nowrap;
+  }
+  .spot {
+    min-height: 64px;
+    padding: 6px 4px;
+  }
+  .spot-name {
+    font-size: 13px;
+  }
+  .spot-playerPair .spot-name,
+  .spot-bankerPair .spot-name {
+    font-size: 10px;
+  }
+  .spot-odds {
+    font-size: 12px;
+  }
+  .desk {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 6px 8px;
+  }
+  .wallet {
+    order: 2;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .wallet div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .wallet dd {
+    font-size: 13px;
+  }
+  .tray {
+    margin: 0;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tray-chips {
+    gap: 2px;
+  }
+  .chip {
+    width: 40px;
+    height: 40px;
+  }
+  .chip-small {
+    width: 30px;
+    height: 30px;
+  }
+  .chip b {
+    font-size: 10.5px;
+  }
+  .chip-small b {
+    font-size: 8.5px;
+  }
+  .tray-actions button {
+    min-height: 30px;
+    padding: 0 9px;
+    font-size: 12.5px;
+  }
+  .status {
+    top: 6px;
+    left: 6px;
+    padding: 6px 10px;
+  }
+  .status-text {
+    font-size: 12px;
+  }
+  .status-money {
+    font-size: 12.5px;
+  }
+  .status-seconds {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 430px) {
+  /* No room for the words: the dot still shows the state, and the title attribute and label say it. */
+  .link {
+    width: 7px;
+    overflow: hidden;
+    color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,10 @@
+/* The app locks the page for the game; stories need to scroll and to lay chrome out inside
+   their own frame instead of the viewport. */
+html, body, #storybook-root { height: auto; }
+body { overflow: auto; user-select: auto; }
+.story-frame { position: relative; width: min(100vw - 32px, 760px); padding: 14px; border-radius: 14px; background: radial-gradient(120% 80% at 30% 0%, #2a0a12, #12060a 70%); }
+.story-frame.feed-frame { height: 120px; padding: 0; overflow: hidden; }
+.story-frame.narrow { width: 390px; }
+.story-roads { width: 372px; }
+.story-roads.narrow { width: 390px; }
+.story-canvas { width: min(100vw - 32px, 640px); aspect-ratio: 3 / 2; border-radius: 14px; overflow: hidden; background: #12060a; }

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#12060a" />
+    <title>Velvet Baccarat: live-style squeeze baccarat demo</title>
+    <meta name="description" content="Velvet Baccarat: a live-style baccarat table with a card squeeze and the five roadmaps, built with React, PixiJS v8, Spine and Redux Toolkit. Portfolio demo, no real-money play." />
+    <style>
+      html, body { margin: 0; height: 100%; background: #12060a; }
+      #splash {
+        position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+        background: radial-gradient(60% 55% at 50% 45%, #4a0a18, #12060a 72%); transition: opacity 0.45s ease;
+      }
+      #splash.done { opacity: 0; pointer-events: none; }
+      /* a face-down card, breathing */
+      .splash-card {
+        width: 54px; height: 76px; border-radius: 7px; background: #5a0c1c; border: 3px solid #fbf9f3;
+        box-shadow: 0 0 0 1.5px #d8b56a inset, 0 14px 30px rgba(0, 0, 0, 0.5);
+        animation: splash-lift 1.1s ease-in-out infinite alternate;
+      }
+      @keyframes splash-lift { to { transform: translateY(-8px) rotate(-4deg); } }
+      @media (prefers-reduced-motion: reduce) { .splash-card { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <!-- Painted by the HTML parser, before any script runs: the player sees the table's colours at once. -->
+    <div id="splash" role="status" aria-label="Loading Velvet Baccarat">
+      <span class="splash-card"></span>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
