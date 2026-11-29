@@ -224,15 +224,18 @@ export class SqueezeCard extends Container {
     }
   }
 
-  /** The card is over: swap the folded pieces for the plain face, the way up the peel left it. */
+  /**
+   * The card is over: swap the folded pieces for the plain face. Peeled from the top or the
+   * bottom, the face comes out upside down; it then spins round to stand upright, so every
+   * card ends readable whichever edge was lifted.
+   */
   private finish() {
     if (this.done) return;
     this.done = true;
     this.dragging = false;
     this.auto = null;
-    // Peeled from the bottom or the top, the face comes out upside down; from a side, upright.
-    const turned = this.fold ? Math.abs(rotationOf(flapTransform(this.fold))) > Math.PI / 2 : false;
-    this.face.rotation = turned ? Math.PI : 0;
+    const turned = this.fold ? rotationOf(flapTransform(this.fold)) : 0;
+    this.face.rotation = turned;
     this.folded.visible = false;
     this.clipMask.visible = false;
     this.face.visible = true;
@@ -242,12 +245,14 @@ export class SqueezeCard extends Container {
       { x: this.face.scale.x * 1.07, y: this.face.scale.y * 1.07 },
       { x: this.face.scale.x, y: this.face.scale.y, duration: 0.3, ease: 'back.out(2.5)' },
     );
+    if (Math.abs(turned) > 0.01) gsap.to(this.face, { rotation: 0, duration: 0.42, ease: 'power3.inOut', delay: 0.08 });
     this.resolveRevealed();
   }
 
   override destroy() {
     this.auto?.kill();
     gsap.killTweensOf(this.face.scale);
+    gsap.killTweensOf(this.face);
     this.removeAllListeners();
     // The textures belong to whoever made them: the back is shared between cards.
     super.destroy({ children: true });

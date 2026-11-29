@@ -20,6 +20,18 @@ const PANELS: [name: string, width: number, height: number][] = [
 ];
 
 describe('computeFeedLayout', () => {
+  it.each(PANELS)('%s: the third cards lie across with their top to the left, the rest stand upright', (_name, width, height) => {
+    const feed = computeFeedLayout(width, height, studio);
+    for (const [slot, q] of Object.entries(feed.slots) as [keyof typeof feed.slots, Quad][]) {
+      const up = { x: (q[0].x + q[1].x - q[2].x - q[3].x) / 2, y: (q[0].y + q[1].y - q[2].y - q[3].y) / 2 };
+      const sideways = slot === 'p3' || slot === 'b3';
+      expect(feed.sideways[slot]).toBe(sideways);
+      // Upright cards have their top up the screen; sideways ones point it left, which the sideways faces are drawn for.
+      if (sideways) expect(up.x).toBeLessThan(-Math.abs(up.y));
+      else expect(up.y).toBeLessThan(-Math.abs(up.x));
+    }
+  });
+
   it.each(PANELS)('%s: the picture fills the panel from side to side and reaches its bottom edge', (_name, width, height) => {
     const feed = computeFeedLayout(width, height, studio);
     expect(feed.x).toBeLessThanOrEqual(0.001);

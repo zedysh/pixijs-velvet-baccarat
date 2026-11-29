@@ -378,10 +378,19 @@ export class TableScene {
     card.shadow.alpha = 0.75 - lift * 0.4;
   }
 
+  /** A card's face for its place: the sideways twin where the card lies across. */
+  private faceOf(slot: SlotName, card: Card) {
+    return this.layout.sideways[slot] ? this.atlas.sidewaysFaces[card] : this.atlas.faces[card];
+  }
+
+  private backOf(slot: SlotName) {
+    return this.layout.sideways[slot] ? this.atlas.sidewaysBack : this.atlas.back;
+  }
+
   private addCard(slot: SlotName, card: Card, faceUp: boolean): TableCard {
     this.removeCard(slot);
     // 6 × 6 vertices: enough for a card this size, and under the 100-vertex limit for batching.
-    const mesh = new PerspectiveMesh({ texture: faceUp ? this.atlas.faces[card] : this.atlas.back, verticesX: 6, verticesY: 6 });
+    const mesh = new PerspectiveMesh({ texture: faceUp ? this.faceOf(slot, card) : this.backOf(slot), verticesX: 6, verticesY: 6 });
     const shadow = new PerspectiveMesh({ texture: this.atlas.shadow, verticesX: 2, verticesY: 2 });
     this.shadowLayer.addChild(shadow);
     this.cardLayer.addChild(mesh);
@@ -411,6 +420,8 @@ export class TableScene {
       this.place(entry, to());
       return;
     }
+    // It leaves the shoe upright and turns on the way; the sideways back goes on as it lands.
+    entry.mesh.texture = this.atlas.back;
     this.cb.onCue?.('deal');
     const flight = { t: 0 };
     this.place(entry, this.layout.shoe);
@@ -425,6 +436,7 @@ export class TableScene {
         this.place(entry, shiftQuad(mixQuad(this.layout.shoe, to(), flight.t), 0, -lift * this.layout.cardWidth * 0.35), lift);
       },
     });
+    if (this.cards.get(slot) === entry && !entry.faceUp) entry.mesh.texture = this.backOf(slot);
   }
 
   /** Turn a card on the table face up. */
@@ -433,7 +445,7 @@ export class TableScene {
     if (!entry || entry.faceUp) return;
     entry.faceUp = true;
     if (instant) {
-      entry.mesh.texture = this.atlas.faces[entry.card];
+      entry.mesh.texture = this.faceOf(slot, entry.card);
       this.place(entry, this.layout.slots[slot]);
       return;
     }
@@ -446,7 +458,7 @@ export class TableScene {
     };
     await gsap.to(turn, { open: 0, duration: FLIP_SECONDS * 0.45, ease: 'power2.in', onUpdate: draw });
     if (this.cards.get(slot) !== entry) return;
-    entry.mesh.texture = this.atlas.faces[entry.card];
+    entry.mesh.texture = this.faceOf(slot, entry.card);
     await gsap.to(turn, { open: 1, duration: FLIP_SECONDS * 0.55, ease: 'power2.out', onUpdate: draw });
   }
 

@@ -3,10 +3,11 @@
  *
  * There are two faces for every card, for two jobs:
  *  - The table face is read from across the table, small and foreshortened, so it is a jumbo
- *    index: one big rank and one big suit.
- *  - The squeeze face is a traditional pip card with no index in the corners. That is what
- *    makes a squeeze work: peeling an edge shows a row of pips, or the frame of a court card,
- *    and the player reads the card from how many there are before the whole face is out.
+ *    index: one big rank and one big suit. Each also has a sideways twin for the third card,
+ *    which lies across its place, so it still reads the right way up.
+ *  - The squeeze face is a full card: rank and suit in two corners, pips for ace to ten and a
+ *    gold-framed panel for the court cards. Peeling an edge shows a row of pips, a corner
+ *    index or the frame of a court card, and the player reads the card as it comes out.
  *
  * All 52 table faces and the back share one canvas, so they are one GPU texture and every card
  * on the table batches into the same draw call.
@@ -93,128 +94,256 @@ function paper(ctx: Ctx, x: number, y: number, w: number, h: number) {
   ctx.stroke();
 }
 
-/** The table face: a big rank over a big suit. */
-function drawTableFace(ctx: Ctx, x: number, y: number, w: number, h: number, card: Card) {
-  paper(ctx, x, y, w, h);
+const isCourt = (card: Card) => rankIndex(card) >= 10;
+const inkOf = (card: Card) => (isRed(card) ? CARD_INK.red : CARD_INK.black);
+/** Court cards and aces wear a little gold, as the house's own cards would. */
+const GOLD = '#b8913f';
+
+/**
+ * The jumbo index used on the table: one big rank and one big suit, centred in a box of
+ * `bw` × `bh` whose top left is (bx, by). Upright for a portrait box, side by side for a
+ * landscape one.
+ */
+function jumboIndex(ctx: Ctx, bx: number, by: number, bw: number, bh: number, card: Card) {
   const rank = rankOf(card);
-  ctx.fillStyle = isRed(card) ? CARD_INK.red : CARD_INK.black;
+  ctx.fillStyle = inkOf(card);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `800 ${w * (rank === '10' ? 0.46 : 0.56)}px "${FONT_DISPLAY}", sans-serif`;
-  ctx.fillText(rank, x + w / 2, y + h * 0.31);
-  pip(ctx, suitOf(card), x + w / 2, y + h * 0.71, h * 0.36);
+  if (bh >= bw) {
+    ctx.font = `800 ${bw * (rank === '10' ? 0.46 : 0.56)}px "${FONT_DISPLAY}", sans-serif`;
+    ctx.fillText(rank, bx + bw / 2, by + bh * 0.31);
+    pip(ctx, suitOf(card), bx + bw / 2, by + bh * 0.71, bh * 0.36);
+  } else {
+    ctx.font = `800 ${bh * (rank === '10' ? 0.4 : 0.5)}px "${FONT_DISPLAY}", sans-serif`;
+    ctx.fillText(rank, bx + bw * 0.3, by + bh * 0.52);
+    pip(ctx, suitOf(card), bx + bw * 0.74, by + bh * 0.5, bh * 0.42);
+  }
+}
+
+/** A thin inner frame: gold on court cards, so they read as "paint" even across the table. */
+function tableFrame(ctx: Ctx, x: number, y: number, w: number, h: number, card: Card) {
+  if (!isCourt(card)) return;
+  const m = Math.min(w, h) * 0.07;
+  roundedRect(ctx, x + m, y + m, w - m * 2, h - m * 2, Math.min(w, h) * 0.045);
+  ctx.globalAlpha = 0.09;
+  ctx.fillStyle = inkOf(card);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.018);
+  ctx.strokeStyle = GOLD;
+  ctx.stroke();
+}
+
+/** The table face: a big rank over a big suit, readable from across the table. */
+function drawTableFace(ctx: Ctx, x: number, y: number, w: number, h: number, card: Card) {
+  paper(ctx, x, y, w, h);
+  tableFrame(ctx, x, y, w, h, card);
+  jumboIndex(ctx, x, y, w, h, card);
+}
+
+/**
+ * The same face for a card lying sideways (the third card of a hand). The mesh lays the
+ * texture on its side with its top towards the left of the screen, so the content is drawn
+ * turned a quarter clockwise in the texture and comes out upright on the table.
+ */
+function drawSidewaysFace(ctx: Ctx, x: number, y: number, w: number, h: number, card: Card | null) {
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.rotate(Math.PI / 2);
+  // Now a landscape card h wide and w tall, centred on the origin.
+  if (card === null) drawBack(ctx, -h / 2, -w / 2, h, w);
+  else {
+    paper(ctx, -h / 2, -w / 2, h, w);
+    tableFrame(ctx, -h / 2, -w / 2, h, w, card);
+    jumboIndex(ctx, -h / 2, -w / 2, h, w, card);
+  }
+  ctx.restore();
 }
 
 /** Pip positions per rank (ace to ten), as [column, row]: column 0 left, 1 centre, 2 right; row is a fraction of the height. */
 const PIPS: readonly (readonly (readonly [number, number])[])[] = [
   [[1, 0.5]],
   [
-    [1, 0.17],
-    [1, 0.83],
+    [1, 0.2],
+    [1, 0.8],
   ],
   [
-    [1, 0.17],
+    [1, 0.2],
     [1, 0.5],
-    [1, 0.83],
+    [1, 0.8],
   ],
   [
-    [0, 0.17],
-    [2, 0.17],
-    [0, 0.83],
-    [2, 0.83],
+    [0, 0.2],
+    [2, 0.2],
+    [0, 0.8],
+    [2, 0.8],
   ],
   [
-    [0, 0.17],
-    [2, 0.17],
+    [0, 0.2],
+    [2, 0.2],
     [1, 0.5],
-    [0, 0.83],
-    [2, 0.83],
+    [0, 0.8],
+    [2, 0.8],
   ],
   [
-    [0, 0.17],
-    [2, 0.17],
+    [0, 0.2],
+    [2, 0.2],
     [0, 0.5],
     [2, 0.5],
-    [0, 0.83],
-    [2, 0.83],
+    [0, 0.8],
+    [2, 0.8],
   ],
   [
-    [0, 0.17],
-    [2, 0.17],
-    [1, 0.335],
+    [0, 0.2],
+    [2, 0.2],
+    [1, 0.35],
     [0, 0.5],
     [2, 0.5],
-    [0, 0.83],
-    [2, 0.83],
+    [0, 0.8],
+    [2, 0.8],
   ],
   [
-    [0, 0.17],
-    [2, 0.17],
-    [1, 0.335],
+    [0, 0.2],
+    [2, 0.2],
+    [1, 0.35],
     [0, 0.5],
     [2, 0.5],
-    [1, 0.665],
-    [0, 0.83],
-    [2, 0.83],
+    [1, 0.65],
+    [0, 0.8],
+    [2, 0.8],
   ],
   [
-    [0, 0.17],
-    [2, 0.17],
-    [0, 0.39],
-    [2, 0.39],
+    [0, 0.2],
+    [2, 0.2],
+    [0, 0.4],
+    [2, 0.4],
     [1, 0.5],
-    [0, 0.61],
-    [2, 0.61],
-    [0, 0.83],
-    [2, 0.83],
+    [0, 0.6],
+    [2, 0.6],
+    [0, 0.8],
+    [2, 0.8],
   ],
   [
-    [0, 0.17],
-    [2, 0.17],
-    [1, 0.28],
-    [0, 0.39],
-    [2, 0.39],
-    [0, 0.61],
-    [2, 0.61],
-    [1, 0.72],
-    [0, 0.83],
-    [2, 0.83],
+    [0, 0.2],
+    [2, 0.2],
+    [1, 0.3],
+    [0, 0.4],
+    [2, 0.4],
+    [0, 0.6],
+    [2, 0.6],
+    [1, 0.7],
+    [0, 0.8],
+    [2, 0.8],
   ],
 ];
-const PIP_COLUMNS = [0.26, 0.5, 0.74];
+/** Kept clear of the corner indices. */
+const PIP_COLUMNS = [0.32, 0.5, 0.68];
 
-/** The squeeze face: pips only for ace to ten, a framed letter for the court cards, no corner index. */
+/** Rank over suit in the top left corner, as on any deck. Draw it again turned half round for the bottom right. */
+function cornerIndex(ctx: Ctx, x: number, y: number, w: number, card: Card) {
+  const rank = rankOf(card);
+  ctx.fillStyle = inkOf(card);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${w * (rank === '10' ? 0.105 : 0.135)}px "${FONT_DISPLAY}", sans-serif`;
+  const cx = x + w * 0.115;
+  ctx.fillText(rank, cx, y + w * 0.135);
+  pip(ctx, suitOf(card), cx, y + w * 0.29, w * 0.1);
+}
+
+/** A small crown, `size` wide, its base centred on (cx, cy). */
+function crown(ctx: Ctx, cx: number, cy: number, size: number, points: number) {
+  const half = size / 2;
+  const top = cy - size * 0.55;
+  ctx.beginPath();
+  ctx.moveTo(cx - half, cy);
+  for (let i = 0; i <= points * 2; i++) {
+    const px = cx - half + (size * i) / (points * 2);
+    ctx.lineTo(px, i % 2 === 0 ? top : cy - size * 0.22);
+  }
+  ctx.lineTo(cx + half, cy);
+  ctx.closePath();
+  ctx.fill();
+  for (let i = 0; i <= points; i++) {
+    ctx.beginPath();
+    ctx.arc(cx - half + (size * i) / points, top - size * 0.04, size * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillRect(cx - half, cy + size * 0.04, size, size * 0.1);
+}
+
+/** One half of a court card's panel: crown or star, the letter, the suit. Drawn twice, the second turned half round, so it reads either way up. */
+function courtHalf(ctx: Ctx, cx: number, top: number, w: number, card: Card) {
+  const rank = rankOf(card);
+  ctx.fillStyle = GOLD;
+  if (rank === 'J') pip(ctx, 'diamonds', cx, top + w * 0.07, w * 0.07);
+  else crown(ctx, cx, top + w * 0.11, w * (rank === 'K' ? 0.18 : 0.15), rank === 'K' ? 3 : 2);
+  ctx.fillStyle = inkOf(card);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${w * 0.26}px "${FONT_DISPLAY}", sans-serif`;
+  ctx.fillText(rank, cx, top + w * 0.27);
+  pip(ctx, suitOf(card), cx, top + w * 0.44, w * 0.1);
+}
+
+/** The squeeze face: a full card with corner indices, pips for ace to ten and a framed panel for the court cards. */
 function drawSqueezeFace(ctx: Ctx, x: number, y: number, w: number, h: number, card: Card) {
   paper(ctx, x, y, w, h);
   const suit = suitOf(card);
-  const ink = isRed(card) ? CARD_INK.red : CARD_INK.black;
-  ctx.fillStyle = ink;
+  const ink = inkOf(card);
   const rank = rankIndex(card);
 
+  // Both corners: top left upright, bottom right turned half round.
+  cornerIndex(ctx, x, y, w, card);
+  ctx.save();
+  ctx.translate(x + w, y + h);
+  ctx.rotate(Math.PI);
+  cornerIndex(ctx, 0, 0, w, card);
+  ctx.restore();
+
+  ctx.fillStyle = ink;
+  if (rank === 0) {
+    // The ace: one big pip in a thin gold ring.
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + h / 2, w * 0.27, 0, Math.PI * 2);
+    ctx.lineWidth = w * 0.008;
+    ctx.strokeStyle = GOLD;
+    ctx.stroke();
+    pip(ctx, suit, x + w / 2, y + h / 2, w * 0.36);
+    return;
+  }
   if (rank < 10) {
-    const size = rank === 0 ? h * 0.3 : h * 0.15;
+    const size = w * 0.17;
     for (const [column, row] of PIPS[rank]) pip(ctx, suit, x + w * PIP_COLUMNS[column], y + h * row, size, row > 0.5);
     return;
   }
-  // A court card is known in a squeeze by its frame ("paint") reaching almost to the edge.
-  const fx = x + w * 0.13;
-  const fy = y + h * 0.1;
-  const fw = w * 0.74;
-  const fh = h * 0.8;
-  ctx.globalAlpha = 0.1;
-  ctx.fillRect(fx, fy, fw, fh);
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = w * 0.022;
-  ctx.strokeStyle = ink;
-  ctx.strokeRect(fx, fy, fw, fh);
-  ctx.lineWidth = w * 0.008;
-  ctx.strokeRect(fx + w * 0.035, fy + w * 0.035, fw - w * 0.07, fh - w * 0.07);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `800 ${w * 0.5}px "${FONT_DISPLAY}", sans-serif`;
-  ctx.fillText(rankOf(card), x + w / 2, y + h * 0.5);
-  pip(ctx, suit, fx + w * 0.13, fy + w * 0.14, h * 0.11);
-  pip(ctx, suit, fx + fw - w * 0.13, fy + fh - w * 0.14, h * 0.11, true);
+
+  // A court card: a gold-framed panel, the same picture in each half.
+  const fx = x + w * 0.21;
+  const fy = y + h * 0.075;
+  const fw = w * 0.58;
+  const fh = h * 0.85;
+  roundedRect(ctx, fx, fy, fw, fh, w * 0.035);
+  ctx.save();
+  ctx.globalAlpha = 0.08;
+  ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = w * 0.014;
+  ctx.strokeStyle = GOLD;
+  ctx.stroke();
+  roundedRect(ctx, fx + w * 0.025, fy + w * 0.025, fw - w * 0.05, fh - w * 0.05, w * 0.02);
+  ctx.lineWidth = w * 0.005;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(fx + w * 0.06, fy + fh / 2);
+  ctx.lineTo(fx + fw - w * 0.06, fy + fh / 2);
+  ctx.stroke();
+  courtHalf(ctx, x + w / 2, fy + w * 0.06, w, card);
+  ctx.save();
+  ctx.translate(x + w, y + h);
+  ctx.rotate(Math.PI);
+  courtHalf(ctx, w / 2, h - (fy - y) - fh + w * 0.06, w, card);
+  ctx.restore();
 }
 
 function drawBack(ctx: Ctx, x: number, y: number, w: number, h: number) {
@@ -271,32 +400,41 @@ function canvasOf(width: number, height: number): { canvas: HTMLCanvasElement; c
 export interface CardAtlas {
   /** Indexed by card, 0 to 51. */
   faces: Texture[];
+  /** The same faces for a card lying sideways, top to the left of the screen (see drawSidewaysFace). */
+  sidewaysFaces: Texture[];
   back: Texture;
+  sidewaysBack: Texture;
   /** A blurred dark card shape, drawn under each card. In the same texture so it batches with them. */
   shadow: Texture;
   destroy(): void;
 }
 
-const ATLAS_COLUMNS = 9;
+const ATLAS_COLUMNS = 12;
 
 /**
- * Draw all 52 table faces and the back into one canvas. `cellWidth` is the width of one card in
- * texture pixels: 192 gives a 1728 × 1620 atlas (11 MB on the GPU), 96 a quarter of that.
+ * Draw all 52 table faces, their sideways twins and both backs into one canvas. `cellWidth` is
+ * the width of one card in texture pixels: 192 gives a 2304 × 2421 atlas (22 MB on the GPU), 96 a quarter of that.
  * The display font must be loaded before this is called.
  */
 export function buildCardAtlas(cellWidth: number): CardAtlas {
   const w = cellWidth;
   const h = Math.round(cellWidth * CARD_RATIO);
-  const cells = 54;
+  const cells = 107;
   const { canvas, ctx } = canvasOf(ATLAS_COLUMNS * w, Math.ceil(cells / ATLAS_COLUMNS) * h);
   const origin = (i: number) => ({ x: (i % ATLAS_COLUMNS) * w, y: Math.floor(i / ATLAS_COLUMNS) * h });
   for (let card = 0; card < 52; card++) {
     const { x, y } = origin(card);
     drawTableFace(ctx, x, y, w, h, card);
   }
-  const backAt = origin(52);
+  for (let card = 0; card < 52; card++) {
+    const { x, y } = origin(52 + card);
+    drawSidewaysFace(ctx, x, y, w, h, card);
+  }
+  const backAt = origin(104);
   drawBack(ctx, backAt.x, backAt.y, w, h);
-  const shadowAt = origin(53);
+  const sideBackAt = origin(105);
+  drawSidewaysFace(ctx, sideBackAt.x, sideBackAt.y, w, h, null);
+  const shadowAt = origin(106);
   ctx.save();
   ctx.filter = `blur(${w * 0.06}px)`;
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -308,8 +446,10 @@ export function buildCardAtlas(cellWidth: number): CardAtlas {
   const frame = (i: number) => new Texture({ source: sheet.source, frame: new Rectangle(origin(i).x, origin(i).y, w, h) });
   return {
     faces: Array.from({ length: 52 }, (_, card) => frame(card)),
-    back: frame(52),
-    shadow: frame(53),
+    sidewaysFaces: Array.from({ length: 52 }, (_, card) => frame(52 + card)),
+    back: frame(104),
+    sidewaysBack: frame(105),
+    shadow: frame(106),
     destroy: () => sheet.destroy(true),
   };
 }

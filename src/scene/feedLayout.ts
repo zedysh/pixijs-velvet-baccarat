@@ -43,6 +43,8 @@ export interface FeedLayout {
   x: number;
   y: number;
   slots: Record<SlotName, Quad>;
+  /** Places where the card lies across, as the third card does. Their quads always turn the card's top to the left. */
+  sideways: Record<SlotName, boolean>;
   shoe: Quad;
   discard: Quad;
   totals: { player: Point; banker: Point };
@@ -81,7 +83,11 @@ export function computeFeedLayout(width: number, height: number, studio: StudioL
 
   const point = ([fx, fy]: Fraction): Point => ({ x: x + fx * pictureW * scale, y: y + fy * pictureH * scale });
   const quad = (corners: readonly Fraction[]): Quad => [point(corners[0]), point(corners[1]), point(corners[2]), point(corners[3])];
-  const slots = Object.fromEntries(Object.entries(studio.slots).map(([name, corners]) => [name, quad(corners)])) as Record<SlotName, Quad>;
+  const slots = Object.fromEntries(Object.entries(studio.slots).map(([name, corners]) => [name, leftUp(quad(corners))])) as Record<
+    SlotName,
+    Quad
+  >;
+  const sideways = Object.fromEntries(Object.entries(slots).map(([name, q]) => [name, isSideways(q)])) as Record<SlotName, boolean>;
 
   return {
     width,
@@ -90,12 +96,29 @@ export function computeFeedLayout(width: number, height: number, studio: StudioL
     x,
     y,
     slots,
+    sideways,
     shoe: quad(studio.shoe),
     discard: quad(studio.discard),
     totals: { player: point(studio.totals.player), banker: point(studio.totals.banker) },
     hands: { player: point(studio.hands.player), banker: point(studio.hands.banker) },
     cardWidth: slots.p1[1].x - slots.p1[0].x,
   };
+}
+
+/** Which way the card's top edge faces on screen: from the middle of its bottom edge to the middle of its top edge. */
+function upOf(q: Quad): Point {
+  return { x: (q[0].x + q[1].x - q[2].x - q[3].x) / 2, y: (q[0].y + q[1].y - q[2].y - q[3].y) / 2 };
+}
+
+const isSideways = (q: Quad) => Math.abs(upOf(q).x) > Math.abs(upOf(q).y);
+
+/**
+ * A card lying across its place could face either side; the render exports the two third-card
+ * places facing opposite ways. Turn every sideways quad so the card's top points left, so one
+ * set of sideways faces (drawn a quarter turn round) reads upright in both places.
+ */
+export function leftUp(q: Quad): Quad {
+  return isSideways(q) && upOf(q).x > 0 ? [q[2], q[3], q[0], q[1]] : q;
 }
 
 /** A quad part of the way from one to another, corner by corner. `t` runs from 0 to 1. */
