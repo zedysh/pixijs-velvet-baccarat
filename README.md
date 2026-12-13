@@ -51,12 +51,28 @@ URL options:
 - `?latency=2500` puts the picture 2.5 seconds behind the table (0 to 4000). Cards, results and payouts are shown late by that much; the betting countdown is not.
 - `?rules=ukgc` plays under the Great Britain rule set: time played and net position stay on screen, and the server refuses to run a table faster than five seconds a round.
 - `?bet=8` sets the betting window in seconds (5 to 30) for the in-browser table.
-- `?debug` shows the frame rate and exposes `window.__velvet` (scene, store, controller).
+- `?debug` opens the debug panel (see [Debug tools](#debug-tools)), shows the frame rate and exposes `window.__velvet` (scene, store, controller). `?spector` adds Spector.js.
 - `?noauto` turns the quality governor off.
 
 Server environment: `PORT` (8789), `BET_MS` (15000), `RULES=ukgc`.
 
 To see a session resume: run the WebSocket server, place a bet, switch the network off in DevTools while the cards are out, and switch it on again. You come back to the same hand, the same bet and the same wallet.
+
+## Debug tools
+
+Add `?debug` to any URL, local or live (https://www.deme.codes/games/casino/velvet-baccarat/play?debug). A panel opens on the right:
+
+| | |
+| --- | --- |
+| **Stats** | Frame rate (and the worst frame), frame time with a graph, CPU time inside `renderer.render`, and per frame: draw calls, triangles, shader and texture binds, render-target switches, texture and buffer uploads. Then GPU textures and their estimated memory, scene size (objects, how many are drawn, by kind), interactive objects, renderer, resolution, GPU and JS heap. |
+| **Time** | Pause, step one frame, slow motion. Moves the Pixi ticker, the shared ticker and GSAP together. |
+| **Draw** | Boxes over everything that draws, coloured by kind (sprite, text, graphics, mesh, particles, Spine), and every hit area in red, perspective included. Renderer resolution, to see what fill rate costs. |
+| **Inspect** | The scene graph and the texture list (biggest first) in the console; the frame saved as a PNG; the game's own state. |
+| **Spector.js** | `?spector` starts [Spector.js](https://spector.babylonjs.com) before PixiJS creates its WebGL context; "Capture one frame" lists every GL call with its state, shader source, textures and the framebuffer after each draw. |
+| **PixiJS DevTools** | The page registers with the [PixiJS DevTools](https://chromewebstore.google.com/detail/pixijs-devtools/aamddddknhcagpehecnhphigffljadon) extension: scene tree, live properties, textures and render instructions in a Chrome DevTools tab. |
+| **Game** | Quality (HD/Lite) and a log of the game state. |
+
+Draw calls are counted by wrapping the WebGL context's draw methods (PixiJS v8 has no counter), so they include everything: the batcher, filters, masks, render textures and Spine. None of it is in the bundle a player downloads: `src/debug` loads with a dynamic import only when the URL asks for it.
 
 ## Documentation
 

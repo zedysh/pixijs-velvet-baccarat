@@ -84,7 +84,8 @@ const BOKEH: readonly (readonly [number, number, number, number])[] = [
 
 /** See the file header. */
 export class TableScene {
-  private app = new Application();
+  /** Public for the ?debug tools, which read its renderer, ticker and stage. */
+  readonly app = new Application();
   private backdrop: Sprite | null = null;
   /** Blends the top of the picture into the dark above it, when the canvas is taller than the picture. */
   private topFade = new Graphics();

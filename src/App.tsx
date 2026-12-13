@@ -19,6 +19,7 @@ import {
   TopBar,
   Wallet,
 } from './ui/components';
+import { DEBUG_TOOLS, SPECTOR } from './debug/flags';
 import { RoadsPanel } from './ui/roads';
 
 /** The scoreboard sits beside the table on a wide screen and under it on a narrow one. */
@@ -50,8 +51,14 @@ export default function App() {
     });
     sceneRef.current = scene;
     let cancelled = false;
-    void scene.init(store.getState().game.quality).then(() => {
-      if (cancelled) return;
+    // A function, not the flag itself: TypeScript narrows a flag across awaits and calls the later checks dead.
+    const gone = () => cancelled;
+    let detachDebug: (() => void) | undefined;
+    // Spector has to wrap getContext before PixiJS asks for one.
+    const spectorReady = SPECTOR ? import('./debug/spector').then((m) => m.startSpector()) : Promise.resolve();
+    void spectorReady.then(async () => {
+      await scene.init(store.getState().game.quality);
+      if (gone()) return;
       if (import.meta.env.DEV || DEBUG) {
         (window as unknown as { __velvet: unknown }).__velvet = { scene, store, controller };
       }
@@ -61,9 +68,26 @@ export default function App() {
       const splash = document.getElementById('splash');
       splash?.classList.add('done');
       setTimeout(() => splash?.remove(), 500);
+      if (DEBUG_TOOLS) {
+        const { attachDebug } = await import('./debug');
+        if (gone()) return;
+        detachDebug = attachDebug(scene.app, {
+          title: 'Velvet Baccarat',
+          extra: (folder) => {
+            const game = { quality: store.getState().game.quality };
+            folder
+              .add(game, 'quality', ['high', 'low'])
+              .name('Quality')
+              .onChange((q: 'high' | 'low') => store.dispatch(actions.setQuality(q)));
+            // eslint-disable-next-line no-console -- a debug-panel button
+            folder.add({ log: () => console.log(store.getState().game) }, 'log').name('Log game state');
+          },
+        });
+      }
     });
     return () => {
       cancelled = true;
+      detachDebug?.();
       controller.stop();
       scene.destroy();
       sceneRef.current = null;
